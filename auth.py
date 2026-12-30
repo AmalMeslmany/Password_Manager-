@@ -1,8 +1,8 @@
 import os
 import sqlite3
-from cryptography.exceptions import InvalidTag
+from cryptography.exceptions import InvalidKey, InvalidTag, UnsupportedAlgorithm
 
-from symmetric import generate_key, encrypt_data, decrypt_data
+from symmetric import DecryptionError, generate_key, encrypt_data, decrypt_data
 from asymmetric import (
     generate_rsa_keys,
     wrap_key,
@@ -64,12 +64,11 @@ def login(master_password, database_path="passwords.db"):
     if settings is None or keys is None:
         return None
 
-    salt, verifier = settings
-    encrypted_private, public_pem, wrapped_aes_key = keys
-
-    master_key = generate_key(master_password, salt)
-
     try:
+        salt, verifier = settings
+        encrypted_private, public_pem, wrapped_aes_key = keys
+        master_key = generate_key(master_password, salt)
+
         result = decrypt_data(master_key, verifier)
 
         if result != "VAULT_VERIFIED":
@@ -80,8 +79,17 @@ def login(master_password, database_path="passwords.db"):
         )
 
         aes_key = unwrap_key(private_key, wrapped_aes_key)
+        if len(aes_key) != 32:
+            return None
 
         return aes_key
 
-    except InvalidTag:
+    except (
+        DecryptionError,
+        InvalidKey,
+        InvalidTag,
+        ValueError,
+        TypeError,
+        UnsupportedAlgorithm,
+    ):
         return None
